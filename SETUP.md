@@ -284,7 +284,7 @@ journalctl -u cappuccina -n 50
 
 ### 6.5 Cloudflare Tunnel and Frontend Worker
 
-Expose the backend through an outbound Cloudflare Tunnel so no public HTTP port is open on the VPS:
+Expose the backend through an outbound Cloudflare Tunnel so no public HTTP port is open on the VPS. A single `cloudflared` tunnel can forward multiple unrelated applications, so if you already have a tunnel running on this VPS, skip steps 1 and 3 and just add the public hostname in step 2 to your existing tunnel:
 
 1. In the Cloudflare dashboard, open `Zero Trust -> Networks -> Tunnels`, create a `cloudflared` tunnel, and copy the tunnel token.
 2. Add a public hostname on the tunnel for `cappuccina-api.<your-domain>` pointing to `HTTP` at `127.0.0.1:8000`.
