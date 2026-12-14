@@ -5,7 +5,9 @@ import { TopBarTitle } from './components/TopBarTitle'
 import { ChatWindow } from './components/ChatWindow'
 import { WebpageCanvas } from './components/WebpageCanvas'
 import { TopBarMenu } from './components/TopBarMenu'
-import { WindowIcon } from './components/Icons'
+import { WindowIcon, ShareIcon } from './components/Icons'
+import { ShareDialog } from './components/ShareDialog'
+import { SharedChatPage } from './components/SharedChatPage'
 import { Sky, LandingPage } from './components/LandingPage'
 import { AuthLinkPage, AUTH_LINK_PATHS } from './components/AuthLinkPage'
 import { AlphaGate } from './components/AlphaGate'
@@ -223,6 +225,7 @@ export default function App() {
   const [authError, setAuthError] = useState('')
   const [gmailNotice, setGmailNotice] = useState('')
   const [calendarNotice, setCalendarNotice] = useState('')
+  const [shareModalChatId, setShareModalChatId] = useState(null)
 
   // OAuth redirects land back on "/" with a short status in the query string.
   useEffect(() => {
@@ -268,14 +271,14 @@ export default function App() {
   }, [])
 
   // The landing page lives at "/" only. Keep a deep link so signing in lands
-  // on it, rather than on a new chat.
+  // on it, rather than on a new chat. Public share links stay open when signed out.
   useEffect(() => {
-    if (user || authPhase !== 'landing' || authLinkPath) return
+    if (user || authPhase !== 'landing' || authLinkPath || route.shareId) return
     const { pathname, search } = window.location
     if (pathname === '/' && !search) return
     saveReturnTo(pathname + search)
     navigate('/', { replace: true })
-  }, [user, authPhase, authLinkPath])
+  }, [user, authPhase, authLinkPath, route.shareId])
 
   // Email sign-in, a confirmed sign-up or a password reset: the server set the
   // session cookie and sent back the user.
@@ -323,6 +326,8 @@ export default function App() {
     newChat,
     deleteChat,
     renameChat,
+    setChatShareId,
+    reloadChats,
     clearTypingTitle,
     markDraftSent,
     markEventDeleted,
@@ -349,7 +354,7 @@ export default function App() {
   // Make the controller match the URL. Idempotent: each branch only acts when
   // the controller disagrees with the route.
   useEffect(() => {
-    if (!user) return
+    if (!user || route.shareId) return
     if (route.chatId === null) {
       // "/" is a fresh new chat.
       if (!pristineChatId) newChat()
@@ -371,6 +376,7 @@ export default function App() {
   }, [
     user,
     route.chatId,
+    route.shareId,
     route.canvas,
     chatsLoaded,
     pristineChatId,
@@ -388,8 +394,9 @@ export default function App() {
     ? activeChat.title
     : ''
   useEffect(() => {
+    if (route.shareId) return
     document.title = user && tabTitle ? `${tabTitle} — ${TITLE_SUFFIX}` : BASE_TITLE
-  }, [user, tabTitle])
+  }, [user, tabTitle, route.shareId])
 
   // The result notices belong to one visit to Settings.
   const wasSettingsOpen = useRef(false)
@@ -423,6 +430,21 @@ export default function App() {
         <Sky theme={theme} />
         <AuthLinkPage path={authLinkPath} onSignedIn={handleSignedIn} onLeave={leaveAuthLink} />
       </div>
+    )
+  }
+
+  if (route.shareId) {
+    return (
+      <SharedChatPage
+        shareId={route.shareId}
+        user={user}
+        theme={theme}
+        onToggleTheme={() => setThemePref(theme === 'dark' ? 'light' : 'dark')}
+        onContinued={async (newChatId) => {
+          await reloadChats()
+          navigate(buildUrl({ chatId: newChatId }))
+        }}
+      />
     )
   }
 
@@ -468,6 +490,10 @@ export default function App() {
         onNewChat={handleNewChat}
         onDelete={deleteChat}
         onRename={renameChat}
+        onShare={(id) => {
+          setShareModalChatId(id)
+          if (isMobile) setCollapsed(true)
+        }}
         query={query}
         onQuery={setQuery}
         searchInputRef={searchInputRef}
@@ -490,6 +516,7 @@ export default function App() {
         onClose={closeSettings}
         onUserUpdated={setUser}
         onAccountDeleted={handleAccountDeleted}
+        onShareRevoked={(chatId) => setChatShareId(chatId, null)}
         gmailNotice={gmailNotice}
         onGmailNoticeClear={() => setGmailNotice('')}
         calendarNotice={calendarNotice}
@@ -498,6 +525,12 @@ export default function App() {
         onTheme={setThemePref}
         voice={voice}
         onVoice={onVoice}
+      />
+      <ShareDialog
+        chat={chats.find((c) => c.id === shareModalChatId) ?? (activeChat?.id === shareModalChatId ? activeChat : null)}
+        open={Boolean(shareModalChatId)}
+        onClose={() => setShareModalChatId(null)}
+        onShareChanged={setChatShareId}
       />
 
       <main className="main">
@@ -530,6 +563,18 @@ export default function App() {
                 onClick={canvasOpen ? closeCanvasPage : openCanvasPage}
               >
                 <WindowIcon />
+              </button>
+            )}
+            {activeChat && !activeChat.pending && activeChat.messages?.length > 0 && (
+              <button
+                type="button"
+                className={`ctrl-btn has-tip${activeChat.shareId ? ' is-on' : ''}`}
+                data-tip={activeChat.shareId ? t('app.manageShare') : t('app.shareChat')}
+                aria-label={activeChat.shareId ? t('app.manageShare') : t('app.shareChat')}
+                onClick={() => setShareModalChatId(activeChat.id)}
+              >
+                <ShareIcon />
+                {activeChat.shareId && <span className="shared-dot" aria-hidden="true" />}
               </button>
             )}
             <TopBarMenu

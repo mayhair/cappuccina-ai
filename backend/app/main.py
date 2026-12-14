@@ -49,6 +49,7 @@ from app import (
     google_oauth,
     mailer,
     ratelimit,
+    shares,
     sitebox,
     tts,
     turnstile,
@@ -106,6 +107,7 @@ from app.schemas import (
     ChatRequest,
     ChatResponse,
     CreateChatRequest,
+    CreateShareRequest,
     EmailRequest,
     GmailStatusResponse,
     LoginRequest,
@@ -2574,3 +2576,266 @@ async def stream_tts(job_id: str, user=Depends(current_user)):
         tts.audio_chunks(client, response),
         media_type="audio/mpeg",
     )
+
+
+# ---------- shared chats (unlisted point-in-time snapshots) ----------
+
+_NOINDEX_HEADERS = {"X-Robots-Tag": "noindex, nofollow"}
+
+
+def _share_summary_json(row: dict) -> dict:
+    return {
+        "id": row["id"],
+        "chatId": row["chat_id"],
+        "title": row["title"],
+        "mode": row["mode"],
+        "isAdult": bool(row["is_adult"]),
+        "hasWebpage": bool(row["has_webpage"]),
+        "hasUploads": bool(row["has_uploads"]),
+        "messageCount": int(row["message_count"]),
+        "createdAt": row["created_at"],
+        "updatedAt": row["updated_at"],
+    }
+
+
+@app.get("/api/v1/shares")
+async def list_my_shares(user=Depends(current_user)) -> list[dict]:
+    """List all active shared chats owned by the current user (Settings -> Shared links)."""
+    return [_share_summary_json(r) for r in db.list_user_shares(user["id"])]
+
+
+@app.get("/api/v1/chats/{chat_id}/share")
+async def get_chat_share_status(chat_id: str, user=Depends(current_user)) -> dict:
+    """Return share metadata and snapshot-freshness status for one owned chat."""
+    info = await asyncio.to_thread(shares.inspect_chat_for_share, user["id"], chat_id)
+    if info is None:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    existing = db.get_share_by_chat(user["id"], chat_id)
+    has_updates = False
+    new_message_count = 0
+    if existing is not None:
+        has_updates = (
+            info["chat"]["updated_at"] != existing["source_updated_at"]
+            or info["activeLeafUid"] != existing["source_leaf_uid"]
+            or info["messageCount"] != existing["message_count"]
+        )
+        new_message_count = max(0, info["messageCount"] - int(existing["message_count"]))
+    return {
+        "share": _share_summary_json(existing) if existing else None,
+        "messageCount": info["messageCount"],
+        "uploadCount": info["uploadCount"],
+        "uploadNames": info["uploadNames"],
+        "hasWebpage": info["hasWebpage"],
+        "isAdult": bool(user.get("adult_mode", False))
+        or (bool(existing["is_adult"]) if existing else False),
+        "hasUpdates": has_updates,
+        "newMessageCount": new_message_count,
+    }
+
+
+@app.post("/api/v1/chats/{chat_id}/share")
+async def create_or_update_chat_share(
+    chat_id: str,
+    req: CreateShareRequest,
+    user=Depends(current_user),
+) -> dict:
+    """Create a new share link or refresh the existing snapshot for `chat_id`."""
+    try:
+        row = await asyncio.to_thread(
+            shares.create_or_update_share, user, chat_id, req.title
+        )
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return _share_summary_json(row)
+
+
+@app.delete("/api/v1/chats/{chat_id}/share")
+async def revoke_chat_share(chat_id: str, user=Depends(current_user)) -> dict:
+    """Revoke the active share link for `chat_id`."""
+    removed = await asyncio.to_thread(db.delete_share_by_chat, user["id"], chat_id)
+    if removed is None:
+        raise HTTPException(status_code=404, detail="Shared link not found")
+    return {"ok": True}
+
+
+@app.delete("/api/v1/shares/{share_id}")
+async def revoke_share_by_id(share_id: str, user=Depends(current_user)) -> dict:
+    """Revoke one of the current user's shared links by its share id."""
+    if not await asyncio.to_thread(db.delete_share_by_id, user["id"], share_id):
+        raise HTTPException(status_code=404, detail="Shared link not found")
+    return {"ok": True}
+
+
+@app.get("/api/v1/shares/{share_id}/meta")
+async def get_public_share_meta(share_id: str, response: Response) -> dict:
+    """Lightweight metadata for Cloudflare Worker Open Graph tag injection."""
+    row = db.get_share_by_id(share_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Shared chat not found")
+    response.headers.update(_NOINDEX_HEADERS)
+    is_adult = bool(row["is_adult"])
+    return {
+        "id": row["id"],
+        "title": "Shared chat (18+)" if is_adult else row["title"],
+        "isAdult": is_adult,
+        "mode": row["mode"],
+        "messageCount": int(row["message_count"]),
+    }
+
+
+@app.get("/api/v1/shares/{share_id}")
+async def get_public_share(share_id: str, response: Response) -> dict:
+    """Public unauthenticated read of one shared chat snapshot."""
+    row = db.get_share_by_id(share_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Shared chat not found")
+    response.headers.update(_NOINDEX_HEADERS)
+    snap = row["snapshot"] or {}
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "mode": row["mode"],
+        "isAdult": bool(row["is_adult"]),
+        "hasWebpage": bool(row["has_webpage"]),
+        "hasUploads": bool(row["has_uploads"]),
+        "messageCount": int(row["message_count"]),
+        "createdAt": row["created_at"],
+        "updatedAt": row["updated_at"],
+        "messages": snap.get("messages") or [],
+        "story": snap.get("story"),
+        "chapters": snap.get("chapters") or [],
+        "attachments": snap.get("attachments") or {},
+        "webpage": snap.get("webpage"),
+    }
+
+
+@app.get("/api/v1/shares/{share_id}/images/{image_id}")
+async def get_shared_image(share_id: str, image_id: str):
+    """Serve a generated image belonging to a shared snapshot."""
+    share = db.get_share_by_id(share_id)
+    if share is None:
+        raise HTTPException(status_code=404, detail="Shared chat not found")
+    allowed = (share["snapshot"] or {}).get("imageIds") or []
+    if image_id not in allowed:
+        raise HTTPException(status_code=404, detail="Image not found")
+    row = db.get_image_by_id(image_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Image not found")
+    path = db.image_file_path(row["id"], row["mime"])
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Image not found")
+    return FileResponse(
+        path,
+        media_type=row["mime"],
+        headers={**_NOINDEX_HEADERS, "Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.get("/api/v1/shares/{share_id}/attachments/{attachment_id}")
+async def get_shared_attachment(share_id: str, attachment_id: str):
+    """Serve an uploaded attachment belonging to a shared snapshot."""
+    share = db.get_share_by_id(share_id)
+    if share is None:
+        raise HTTPException(status_code=404, detail="Shared chat not found")
+    allowed = (share["snapshot"] or {}).get("attachmentIds") or []
+    if attachment_id not in allowed:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    row = db.get_attachment_by_id(attachment_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    path = db.attachment_file_path(row["id"], row["filename"])
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    inline = row["kind"] == "image"
+    return FileResponse(
+        path,
+        media_type=row["mime"],
+        filename=None if inline else row["filename"],
+        content_disposition_type="inline" if inline else "attachment",
+        headers={**_NOINDEX_HEADERS, "Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.get("/api/v1/shares/{share_id}/webpage")
+async def get_shared_webpage(share_id: str, response: Response) -> dict:
+    """List frozen webpage files and preview URL for a shared chat."""
+    share = db.get_share_by_id(share_id)
+    if share is None or not share.get("has_webpage"):
+        raise HTTPException(status_code=404, detail="Shared webpage not found")
+    files = await asyncio.to_thread(shares.list_shared_webpage_files, share_id)
+    if not files:
+        raise HTTPException(status_code=404, detail="Shared webpage not found")
+    response.headers.update(_NOINDEX_HEADERS)
+    return {
+        "files": files,
+        "previewUrl": f"/api/v1/shares/{share_id}/webpage/preview/index.html",
+    }
+
+
+@app.get("/api/v1/shares/{share_id}/webpage/files/{path:path}")
+async def get_shared_webpage_file(share_id: str, path: str, response: Response) -> dict:
+    """Read one file from a share's frozen webpage snapshot (read-only Code tab)."""
+    share = db.get_share_by_id(share_id)
+    if share is None or not share.get("has_webpage"):
+        raise HTTPException(status_code=404, detail="Shared webpage not found")
+    result = await asyncio.to_thread(shares.read_shared_webpage_file, share_id, path)
+    if result is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    response.headers.update(_NOINDEX_HEADERS)
+    return result
+
+
+@app.get("/api/v1/shares/{share_id}/webpage/download")
+async def download_shared_webpage(share_id: str) -> Response:
+    """Download a share's frozen webpage snapshot as a .zip archive."""
+    share = db.get_share_by_id(share_id)
+    if share is None or not share.get("has_webpage"):
+        raise HTTPException(status_code=404, detail="Shared webpage not found")
+    data = await asyncio.to_thread(shares.build_shared_webpage_zip, share_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Shared webpage not found")
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", share["title"]).strip("-").lower() or "webpage"
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            **_NOINDEX_HEADERS,
+            "Content-Disposition": f'attachment; filename="{slug[:48]}.zip"',
+        },
+    )
+
+
+@app.get("/api/v1/shares/{share_id}/webpage/preview/{path:path}")
+async def preview_shared_webpage(share_id: str, path: str) -> Response:
+    """Serve one file of a share's frozen webpage to the read-only preview iframe."""
+    share = db.get_share_by_id(share_id)
+    if share is None or not share.get("has_webpage"):
+        raise _preview_404()
+    served = await asyncio.to_thread(shares.resolve_shared_webpage_preview, share_id, path)
+    if served is None:
+        raise _preview_404()
+    body, mime = served
+    return Response(
+        content=body,
+        media_type=mime,
+        headers={**PREVIEW_HEADERS, **_NOINDEX_HEADERS},
+    )
+
+
+@app.post("/api/v1/shares/{share_id}/continue")
+async def continue_shared_chat_route(
+    share_id: str, user=Depends(current_user)
+) -> dict:
+    """Fork a shared chat snapshot into a brand-new chat owned by `user`."""
+    share = db.get_share_by_id(share_id)
+    if share is None:
+        raise HTTPException(status_code=404, detail="Shared chat not found")
+    if share.get("is_adult") and not user.get("adult_mode"):
+        raise HTTPException(
+            status_code=403,
+            detail="Adult mode must be enabled on your account to continue this shared chat.",
+        )
+    new_chat = await asyncio.to_thread(shares.continue_shared_chat, share, user)
+    return {"chatId": new_chat["id"]}

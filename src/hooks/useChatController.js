@@ -77,6 +77,7 @@ export function makeChat() {
     // Tail of the branch being viewed. Persisted server-side (chat
     // active_leaf_uid) so the same branch restores across reloads/devices.
     activeLeafId: null,
+    shareId: null,
     // A brand-new chat lives only in memory until the first message is sent,
     // matching other AI chat apps that don't persist an empty conversation.
     pending: true,
@@ -117,6 +118,7 @@ function normalizeChat(c) {
     mode: normalizeMode(c.mode),
     subject: c.subject ?? null,
     story: c.story ?? null,
+    shareId: c.shareId ?? null,
     tag: c.tag ?? modeTag(normalizeMode(c.mode)),
     pending: false,
   }
@@ -977,6 +979,25 @@ export function useChatController(enabled, { onLocationChange, storyModeEnabled 
     Boolean(activeChat?.messages?.some((m) => (m.parts ?? []).some((p) => p.type === 'webpage')))
 
   const q = query.trim().toLowerCase()
+  const setChatShareId = useCallback((chatId, shareId) => {
+    setChats((prev) =>
+      prev.map((c) => (c.id === chatId ? { ...c, shareId: shareId ?? null } : c)),
+    )
+  }, [])
+
+  const reloadChats = useCallback(async () => {
+    try {
+      const serverChats = await listChats()
+      const normalized = serverChats.map(normalizeChat)
+      setChats((prev) => {
+        const pending = prev.filter((c) => c.pending)
+        return [...pending, ...normalized]
+      })
+    } catch {
+      // Ignore refresh failure; current state stays intact.
+    }
+  }, [])
+
   // Empty not-yet-persisted chats stay out of the sidebar until their first message.
   const listed = chats.filter((c) => !c.pending || c.messages.length > 0)
   const visibleChats = q
@@ -1016,6 +1037,8 @@ export function useChatController(enabled, { onLocationChange, storyModeEnabled 
     newChat,
     deleteChat,
     renameChat,
+    setChatShareId,
+    reloadChats,
     clearTypingTitle,
     markDraftSent,
     markEventDeleted,

@@ -885,9 +885,10 @@ def get_chat(user_id: str, chat_id: str) -> dict | None:
 
 def list_chats(user_id: str) -> list[dict]:
     chats = _fetchall(
-        "SELECT id, title, mode, subject, story,"
-        ' active_leaf_uid AS "activeLeafId" FROM chats'
-        " WHERE user_id = %(user_id)s ORDER BY created_at DESC",
+        "SELECT c.id, c.title, c.mode, c.subject, c.story,"
+        ' c.active_leaf_uid AS "activeLeafId", s.id AS "shareId"'
+        " FROM chats c LEFT JOIN shared_chats s ON s.chat_id = c.id"
+        " WHERE c.user_id = %(user_id)s ORDER BY c.created_at DESC",
         {"user_id": user_id},
     )
     messages_grouped = list_messages_by_chat([c["id"] for c in chats])
@@ -942,20 +943,22 @@ def set_chat_active_leaf(user_id: str, chat_id: str, leaf_uid: str | None) -> bo
     ) > 0
 
 
-def _doomed_files(conn: psycopg.Connection, where: str, params: dict) -> tuple[list, list, list]:
-    """Image, attachment and webpage-site rows matching `where`, read before a delete."""
+def _doomed_files(conn: psycopg.Connection, where: str, params: dict) -> tuple[list, list, list, list]:
+    """Image, attachment, webpage-site and shared-chat rows matching `where`, read before a delete."""
     return (
         conn.execute(f"SELECT id, mime FROM images WHERE {where}", params).fetchall(),
         conn.execute(f"SELECT id, filename FROM attachments WHERE {where}", params).fetchall(),
         conn.execute(f"SELECT id FROM webpage_sites WHERE {where}", params).fetchall(),
+        conn.execute(f"SELECT id FROM shared_chats WHERE {where}", params).fetchall(),
     )
 
 
-def _remove_files(images: list, attachments: list, sites: list) -> None:
+def _remove_files(images: list, attachments: list, sites: list, shares: list | None = None) -> None:
     """Delete the on-disk side of rows that ON DELETE CASCADE already dropped.
 
-    The rows go with their chat or user; the files, site folders and site
-    containers need explicit cleanup so a deletion leaves no orphan bytes.
+    The rows go with their chat or user; the files, site folders, site
+    containers and frozen shared-site copies need explicit cleanup so a
+    deletion leaves no orphan bytes.
     """
     for row in images:
         try:
@@ -974,6 +977,11 @@ def _remove_files(images: list, attachments: list, sites: list) -> None:
 
         for row in sites:
             sitebox.destroy_site(row["id"])
+    if shares:
+        from app import shares as shares_mod
+
+        for row in shares:
+            shares_mod.remove_shared_site(row["id"])
 
 
 def delete_chat(user_id: str, chat_id: str) -> bool:
@@ -1218,6 +1226,11 @@ def get_image(user_id: str, image_id: str) -> dict | None:
     )
 
 
+def get_image_by_id(image_id: str) -> dict | None:
+    """Unscoped lookup for share-scoped routes that already verified snapshot membership."""
+    return _fetchone("SELECT * FROM images WHERE id = %(id)s", {"id": image_id})
+
+
 # ---------- attachments (user uploads) ----------
 
 def create_attachment(
@@ -1267,6 +1280,11 @@ def get_attachment(user_id: str, attachment_id: str) -> dict | None:
         "SELECT * FROM attachments WHERE id = %(id)s AND user_id = %(user_id)s",
         {"id": attachment_id, "user_id": user_id},
     )
+
+
+def get_attachment_by_id(attachment_id: str) -> dict | None:
+    """Unscoped lookup for share-scoped routes that already verified snapshot membership."""
+    return _fetchone("SELECT * FROM attachments WHERE id = %(id)s", {"id": attachment_id})
 
 
 def delete_attachment(user_id: str, attachment_id: str) -> bool:
@@ -1390,3 +1408,124 @@ def touch_webpage_site(user_id: str, chat_id: str) -> None:
         " WHERE chat_id = %(chat_id)s AND user_id = %(user_id)s",
         {"now": _now(), "chat_id": chat_id, "user_id": user_id},
     )
+
+
+# ---------- shared chats ----------
+
+def new_share_id() -> str:
+    """An unguessable URL-safe share token (16 bytes -> 22 chars)."""
+    return secrets.token_urlsafe(16)
+
+
+def upsert_shared_chat(
+    *,
+    share_id: str,
+    chat_id: str,
+    user_id: str,
+    title: str,
+    mode: str,
+    is_adult: bool,
+    has_webpage: bool,
+    has_uploads: bool,
+    message_count: int,
+    source_leaf_uid: str | None,
+    source_updated_at: str,
+    snapshot: dict,
+) -> dict:
+    """Create or refresh the one active share snapshot for `chat_id`."""
+    now = _now()
+    row = _fetchone(
+        """
+        INSERT INTO shared_chats (
+            id, chat_id, user_id, title, mode, is_adult, has_webpage, has_uploads,
+            message_count, source_leaf_uid, source_updated_at, snapshot,
+            created_at, updated_at
+        ) VALUES (
+            %(id)s, %(chat_id)s, %(user_id)s, %(title)s, %(mode)s, %(is_adult)s,
+            %(has_webpage)s, %(has_uploads)s, %(message_count)s,
+            %(source_leaf_uid)s, %(source_updated_at)s::timestamptz, %(snapshot)s,
+            %(now)s, %(now)s
+        )
+        ON CONFLICT (chat_id) DO UPDATE SET
+            title = EXCLUDED.title,
+            mode = EXCLUDED.mode,
+            is_adult = EXCLUDED.is_adult,
+            has_webpage = EXCLUDED.has_webpage,
+            has_uploads = EXCLUDED.has_uploads,
+            message_count = EXCLUDED.message_count,
+            source_leaf_uid = EXCLUDED.source_leaf_uid,
+            source_updated_at = EXCLUDED.source_updated_at,
+            snapshot = EXCLUDED.snapshot,
+            updated_at = EXCLUDED.updated_at
+        RETURNING *
+        """,
+        {
+            "id": share_id,
+            "chat_id": chat_id,
+            "user_id": user_id,
+            "title": _text(title),
+            "mode": mode,
+            "is_adult": bool(is_adult),
+            "has_webpage": bool(has_webpage),
+            "has_uploads": bool(has_uploads),
+            "message_count": int(message_count),
+            "source_leaf_uid": source_leaf_uid,
+            "source_updated_at": source_updated_at,
+            "snapshot": _json(snapshot),
+            "now": now,
+        },
+    )
+    assert row is not None
+    return row
+
+
+def get_share_by_id(share_id: str) -> dict | None:
+    return _fetchone(
+        "SELECT * FROM shared_chats WHERE id = %(id)s",
+        {"id": share_id},
+    )
+
+
+def get_share_by_chat(user_id: str, chat_id: str) -> dict | None:
+    return _fetchone(
+        "SELECT * FROM shared_chats WHERE chat_id = %(chat_id)s AND user_id = %(user_id)s",
+        {"chat_id": chat_id, "user_id": user_id},
+    )
+
+
+def list_user_shares(user_id: str) -> list[dict]:
+    return _fetchall(
+        "SELECT id, chat_id, title, mode, is_adult, has_webpage, has_uploads,"
+        " message_count, created_at, updated_at"
+        " FROM shared_chats WHERE user_id = %(user_id)s"
+        " ORDER BY updated_at DESC",
+        {"user_id": user_id},
+    )
+
+
+def delete_share_by_chat(user_id: str, chat_id: str) -> str | None:
+    row = _fetchone(
+        "DELETE FROM shared_chats WHERE chat_id = %(chat_id)s AND user_id = %(user_id)s"
+        " RETURNING id",
+        {"chat_id": chat_id, "user_id": user_id},
+    )
+    if row is None:
+        return None
+    from app import shares as shares_mod
+
+    shares_mod.remove_shared_site(row["id"])
+    return row["id"]
+
+
+def delete_share_by_id(user_id: str, share_id: str) -> bool:
+    row = _fetchone(
+        "DELETE FROM shared_chats WHERE id = %(id)s AND user_id = %(user_id)s"
+        " RETURNING id",
+        {"id": share_id, "user_id": user_id},
+    )
+    if row is None:
+        return False
+    from app import shares as shares_mod
+
+    shares_mod.remove_shared_site(row["id"])
+    return True

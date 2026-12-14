@@ -15,7 +15,9 @@ import {
   DownloadIcon,
   TrashIcon,
   DocumentIcon,
+  ShareIcon,
 } from './Icons'
+import { SharedLinksManager } from './SharedLinksManager'
 import { EmojiText } from '../lib/emoji'
 import { LanguagePicker } from './LanguagePicker'
 import { ThemeChoice, VoiceSwitch } from './AppearanceControls'
@@ -687,6 +689,7 @@ export function SettingsDialog({
   onUserUpdated,
   // Called once the account is gone (the server has already cleared the cookie).
   onAccountDeleted = () => {},
+  onShareRevoked = () => {},
   // Section the URL asks for (e.g. 'memory' from a chat card); empty means the
   // first one (the index on mobile). Follows the URL while the dialog is open.
   initialSection = '',
@@ -831,6 +834,17 @@ export function SettingsDialog({
           },
         ]
       : []),
+    {
+      key: 'shares',
+      icon: <ShareIcon />,
+      label: t('settings.nav.sharedLinks'),
+      content: (
+        <>
+          <h3 className="settings-heading">{t('settings.nav.sharedLinks')}</h3>
+          <SharedLinksManager onShareRevoked={onShareRevoked} />
+        </>
+      ),
+    },
     ...(gmailEnabled || calendarEnabled
       ? [
           {

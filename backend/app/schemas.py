@@ -224,3 +224,7 @@ class TtsRequest(BaseModel):
 
 class TtsJobResponse(BaseModel):
     id: str
+
+
+class CreateShareRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=160)

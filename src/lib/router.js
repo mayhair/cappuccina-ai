@@ -45,27 +45,42 @@ export function useLocation() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-// { chatId, canvas, settings }. Unknown paths read as the root. `settings` is
-// null when the dialog is closed and '' when it is open on its default screen.
+// { chatId, shareId, canvas, settings }. Unknown paths read as the root.
+// `settings` is null when the dialog is closed and '' when it is open on its
+// default screen.
 export function parseRoute({ pathname, search }) {
   const settings = new URLSearchParams(search).get('settings')
+  const shareMatch = /^\/s\/([^/]+)(\/page)?\/?$/.exec(pathname)
+  if (shareMatch) {
+    let shareId = shareMatch[1]
+    try {
+      shareId = decodeURIComponent(shareId)
+    } catch {
+      // keep the raw segment
+    }
+    return { chatId: null, shareId, canvas: Boolean(shareMatch[2]), settings }
+  }
   const match = /^\/c\/([^/]+)(\/page)?\/?$/.exec(pathname)
-  if (!match) return { chatId: null, canvas: false, settings }
+  if (!match) return { chatId: null, shareId: null, canvas: false, settings }
   let chatId = match[1]
   try {
     chatId = decodeURIComponent(chatId)
   } catch {
     // keep the raw segment
   }
-  return { chatId, canvas: Boolean(match[2]), settings }
+  return { chatId, shareId: null, canvas: Boolean(match[2]), settings }
 }
 
 export function currentRoute() {
   return parseRoute(window.location)
 }
 
-export function buildUrl({ chatId = null, canvas = false, settings = null } = {}) {
-  const path = chatId ? `/c/${encodeURIComponent(chatId)}${canvas ? '/page' : ''}` : '/'
+export function buildUrl({ chatId = null, shareId = null, canvas = false, settings = null } = {}) {
+  const path = shareId
+    ? `/s/${encodeURIComponent(shareId)}${canvas ? '/page' : ''}`
+    : chatId
+      ? `/c/${encodeURIComponent(chatId)}${canvas ? '/page' : ''}`
+      : '/'
   return settings == null ? path : `${path}?settings=${encodeURIComponent(settings)}`
 }
 

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChatIcon, TrashIcon, PlusIcon, SearchIcon, CloseIcon, DotsIcon, PencilIcon, LogoutIcon, GearIcon } from './Icons'
+import { ChatIcon, TrashIcon, PlusIcon, SearchIcon, CloseIcon, DotsIcon, PencilIcon, LogoutIcon, GearIcon, ShareIcon } from './Icons'
 import { TypewriterTitle } from './TypewriterTitle'
 import { ChatTitle } from './ChatTitle'
 import { EmojiText } from '../lib/emoji'
 import { useLanguage } from '../i18n/LanguageProvider'
 
-export function Sidebar({ chats, activeChatId, onSelect, onNewChat, onDelete, onRename, query, onQuery, searchInputRef, collapsed, typingTitleId, onTitleTyped, user, onLogout, onSettings, onClose }) {
+export function Sidebar({ chats, activeChatId, onSelect, onNewChat, onDelete, onRename, onShare, query, onQuery, searchInputRef, collapsed, typingTitleId, onTitleTyped, user, onLogout, onSettings, onClose }) {
   const { t, tr } = useLanguage()
   const [pendingDelete, setPendingDelete] = useState(null)
   const [menuFor, setMenuFor] = useState(null)
@@ -71,7 +71,7 @@ export function Sidebar({ chats, activeChatId, onSelect, onNewChat, onDelete, on
     setRenaming(null)
   }
 
-  const MENU_HEIGHT = 96
+  const MENU_HEIGHT = 136
 
   const openMenu = (event, id) => {
     if (menuFor === id) {
@@ -206,6 +206,20 @@ export function Sidebar({ chats, activeChatId, onSelect, onNewChat, onDelete, on
                   role="menu"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {onShare && !c.pending && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="chat-menu-item"
+                      onClick={() => {
+                        setMenuFor(null)
+                        onShare(c.id)
+                      }}
+                    >
+                      <ShareIcon />
+                      {t('sidebar.share')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -325,6 +339,11 @@ export function Sidebar({ chats, activeChatId, onSelect, onNewChat, onDelete, on
             <p>
               {tr('sidebar.deleteModal.body', { title: target.title })} <EmojiText text="💔" />
             </p>
+            {target.shareId && (
+              <div className="share-notice danger" role="note" style={{ marginBottom: '1rem', textAlign: 'start' }}>
+                <span>{t('sidebar.deleteModal.sharedWarning')}</span>
+              </div>
+            )}
             <div className="modal-actions">
               <button type="button" className="btn-keep" onClick={() => setPendingDelete(null)}>
                 {t('sidebar.deleteModal.keep')}
