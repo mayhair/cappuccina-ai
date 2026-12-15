@@ -338,6 +338,7 @@ export default {
   'settings.adult.turningOff': "Mematikan…",
   'settings.adult.turnOff': "Matikan mode dewasa",
   'settings.adult.offHint': "Mode dewasa melonggarkan batas keamanan Cappuccina. Untuk mengaktifkannya, pastikan kamu berusia 18 tahun ke atas dengan memasukkan tanggal lahirmu — tanggal itu diperiksa di browsermu dan tidak pernah disimpan.",
+  'settings.adult.scopeHint': "Mode dewasa ditujukan untuk membahas topik sensitif yang dapat ditangani orang dewasa — tidak diuji untuk konten seperti erotika, karena beberapa alasan termasuk batasan penyedia AI.",
   'settings.adult.birthday': "Tanggal lahirmu",
   'settings.adult.enabling': "Mengaktifkan…",
   'settings.adult.enable': "Aktifkan mode dewasa",

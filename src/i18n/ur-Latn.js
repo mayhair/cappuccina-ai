@@ -218,6 +218,7 @@ export default {
   'settings.adult.turningOff': "Band ho raha hai…",
   'settings.adult.turnOff': "Baligh mode band karein",
   'settings.adult.offHint': "Baligh mode Cappuccina ki hifazati hudood narm kar deta hai. Isay on karne ke liye apni tareekh-e-paidaish likh kar tasdeeq karein ke aap 18 saal ya us se zyada umar ke hain — yeh aap ke browser mein check hoti hai aur kabhi mehfooz nahi ki jati.",
+  'settings.adult.scopeHint': "Baligh mode un hasaas mauzoaat par baat karne ke liye hai jinhein baaligh afraad sambhaal sakte hain — isay erotica jaisay mawad ke liye test nahi kiya gaya, jis ki chand wajoohat hain jin mein AI provider ki pabandiyan bhi shamil hain.",
   'settings.adult.birthday': "Aap ki tareekh-e-paidaish",
   'settings.adult.enabling': "On ho raha hai…",
   'settings.adult.enable': "Baligh mode on karein",

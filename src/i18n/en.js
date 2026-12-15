@@ -339,6 +339,7 @@ export default {
   'settings.adult.turningOff': "Turning off…",
   'settings.adult.turnOff': "Turn off adult mode",
   'settings.adult.offHint': "Adult mode loosens Cappuccina’s safety boundaries. To turn it on, confirm you’re 18 or older by entering your birthday — it’s checked in your browser and never saved.",
+  'settings.adult.scopeHint': "Adult mode is meant for discussing sensitive topics that adults can handle — it isn’t tested for content like erotica, for a few reasons including AI provider restrictions.",
   'settings.adult.birthday': "Your birthday",
   'settings.adult.enabling': "Enabling…",
   'settings.adult.enable': "Enable adult mode",

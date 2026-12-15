@@ -218,6 +218,7 @@ export default {
   'settings.adult.turningOff': 'Disattivazione…',
   'settings.adult.turnOff': 'Disattiva la modalità adulti',
   'settings.adult.offHint': 'La modalità adulti allenta i limiti di sicurezza di Cappuccina. Per attivarla, conferma di avere 18 anni o più inserendo la tua data di nascita: viene controllata nel tuo browser e non viene mai salvata.',
+  'settings.adult.scopeHint': 'La modalità adulti è pensata per parlare di argomenti delicati che un adulto può affrontare — non è testata per contenuti come l’erotica, per vari motivi tra cui le restrizioni dei provider di IA.',
   'settings.adult.birthday': 'La tua data di nascita',
   'settings.adult.enabling': 'Attivazione…',
   'settings.adult.enable': 'Attiva la modalità adulti',

@@ -250,6 +250,7 @@ function AdultModeForm({ user, onUpdated }) {
           {t('settings.adult.on')}
         </p>
         <p className="settings-hint">{t('settings.adult.onHint')}</p>
+        <p className="settings-hint">{t('settings.adult.scopeHint')}</p>
         {error && (
           <p className="settings-msg error" role="alert">
             {error}
@@ -267,6 +268,7 @@ function AdultModeForm({ user, onUpdated }) {
   return (
     <form className="settings-form" onSubmit={submit}>
       <p className="settings-hint">{t('settings.adult.offHint')}</p>
+      <p className="settings-hint">{t('settings.adult.scopeHint')}</p>
       <div className="settings-row">
         <label className="settings-label" htmlFor="settings-birthday">
           {t('settings.adult.birthday')}
