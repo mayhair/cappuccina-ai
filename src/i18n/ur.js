@@ -605,4 +605,13 @@ export default {
   'share.page.notFoundBody': "ہو سکتا ہے جس نے یہ چیٹ شیئر کی تھی اس نے لنک بند کر دیا ہو یا گفتگو حذف کر دی ہو۔",
   'share.page.notFoundCta': "بیلرینا کیپوچینا سے بات کریں",
   'share.page.continueAdultBlocked': "اس شیئر کی گئی چیٹ کو جاری رکھنے کے لیے ترتیبات میں بالغ موڈ آن کریں۔",
+
+  'settings.nav.images': "تصاویر",
+  'settings.images.model': "تصویری ماڈل",
+  'settings.images.hint': "منتخب کریں کہ تصویریں بناتے یا ترمیم کرتے وقت کیپوچینا کون سا ماڈل استعمال کرے۔",
+  'settings.images.defaultBadge': "ڈیفالٹ",
+  'settings.images.flareName': "GPT Image Flare",
+  'settings.images.flareDesc': "تیزی سے تصویریں بناتا اور ترمیم کرتا ہے۔ فوری خیالات، عام ڈرائنگز اور روزمرہ درخواستوں کے لیے بہترین۔",
+  'settings.images.sunburstName': "GPT Image Sunburst",
+  'settings.images.sunburstDesc': "تھوڑا زیادہ وقت لیتا ہے، لیکن زیادہ باریک تفصیل اور بہتر معیار کے نتائج دیتا ہے۔ جب آپ کو سب سے عمدہ نتیجہ چاہیے ہو تو بہترین۔",
 }

@@ -322,6 +322,13 @@ def set_story_choices(user_id: str, enabled: bool) -> None:
     )
 
 
+def set_image_model(user_id: str, model: str) -> None:
+    _execute(
+        "UPDATE users SET image_model = %(v)s WHERE id = %(id)s",
+        {"v": model, "id": user_id},
+    )
+
+
 # ---------- memories ----------
 
 def list_memories(user_id: str, limit: int | None = None) -> list[dict]:

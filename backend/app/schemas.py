@@ -93,6 +93,7 @@ class UpdateProfileRequest(BaseModel):
     adult_mode: bool | None = Field(default=None, alias="adultMode")
     memory_enabled: bool | None = Field(default=None, alias="memoryEnabled")
     story_choices: bool | None = Field(default=None, alias="storyChoices")
+    image_model: Literal["flare", "sunburst"] | None = Field(default=None, alias="imageModel")
 
     model_config = {"populate_by_name": True}
 
@@ -157,6 +158,7 @@ class UserResponse(BaseModel):
     memory_enabled: bool = Field(default=True, alias="memoryEnabled")
     story_choices: bool = Field(default=True, alias="storyChoices")
     story_mode_enabled: bool = Field(default=True, alias="storyModeEnabled")
+    image_model: Literal["flare", "sunburst"] = Field(default="flare", alias="imageModel")
 
     model_config = {"populate_by_name": True}
 

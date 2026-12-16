@@ -30,7 +30,7 @@ def test_generate_image_tool_saves_file_and_row(isolated_db, monkeypatch):
     monkeypatch.setattr(
         tools,
         "_openai_generate_image",
-        lambda prompt, size, transparent_background=False: (png, "image/png"),
+        lambda prompt, size, transparent_background=False, model="": (png, "image/png"),
     )
 
     out = tools.generate_image.invoke(
@@ -80,7 +80,7 @@ def test_generate_image_tool_reports_api_failure(isolated_db, monkeypatch):
 
     user, chat = _user_and_chat()
 
-    def boom(prompt, size, transparent_background=False):
+    def boom(prompt, size, transparent_background=False, model=""):
         raise httpx.ConnectError("offline")
 
     monkeypatch.setattr(tools, "_openai_generate_image", boom)
@@ -98,7 +98,7 @@ def test_generate_image_tool_selects_resolution(isolated_db, monkeypatch):
     config = {"configurable": {"user_id": user["id"], "chat_id": chat["id"]}}
     seen = []
 
-    def fake_generate(prompt, size, transparent_background=False):
+    def fake_generate(prompt, size, transparent_background=False, model=""):
         seen.append(size)
         return FAKE_PNG, "image/png"
 
@@ -133,7 +133,7 @@ def test_generate_image_tool_requests_transparent_background(isolated_db, monkey
     config = {"configurable": {"user_id": user["id"], "chat_id": chat["id"]}}
     seen = []
 
-    def fake_generate(prompt, size, transparent_background=False):
+    def fake_generate(prompt, size, transparent_background=False, model=""):
         seen.append(transparent_background)
         return FAKE_PNG, "image/png"
 
@@ -514,7 +514,7 @@ def test_image_edit_tool_saves_new_file_and_row(isolated_db, monkeypatch):
     source = db.create_image(user["id"], chat["id"], FAKE_PNG, prompt="a cat")
     calls = []
 
-    def fake_edit(prompt, images, size, transparent_background=False):
+    def fake_edit(prompt, images, size, transparent_background=False, model=""):
         calls.append((prompt, images, size))
         return b"edited-bytes", "image/png"
 
@@ -560,7 +560,7 @@ def test_image_edit_tool_from_attachment(isolated_db, monkeypatch):
     monkeypatch.setattr(
         tools,
         "_openai_edit_image",
-        lambda prompt, images, size, transparent_background=False: (
+        lambda prompt, images, size, transparent_background=False, model="": (
             calls.append((images, size))
             or (b"edited", "image/png")
         ),
@@ -587,7 +587,7 @@ def test_image_edit_tool_requests_transparent_background(isolated_db, monkeypatc
     source = db.create_image(user["id"], chat["id"], FAKE_PNG, prompt="a cat")
     seen = []
 
-    def fake_edit(prompt, images, size, transparent_background=False):
+    def fake_edit(prompt, images, size, transparent_background=False, model=""):
         seen.append(transparent_background)
         return b"edited", "image/png"
 
@@ -804,7 +804,7 @@ def test_generate_image_attaches_character_reference(isolated_db, monkeypatch, t
     monkeypatch.setattr(tools, "CHARACTER_REF_IMAGES", True)
     calls = []
 
-    def fake_edit(prompt, images, size, transparent_background=False):
+    def fake_edit(prompt, images, size, transparent_background=False, model=""):
         calls.append((prompt, images, size))
         return b"drawn", "image/png"
 
@@ -840,7 +840,7 @@ def test_generate_image_skips_characters_without_references(
     monkeypatch.setattr(
         tools,
         "_openai_generate_image",
-        lambda prompt, size, transparent_background=False: (
+        lambda prompt, size, transparent_background=False, model="": (
             calls.append(prompt) or (b"drawn", "image/png")
         ),
     )
@@ -868,7 +868,7 @@ def test_character_references_can_be_disabled(isolated_db, monkeypatch, tmp_path
     monkeypatch.setattr(
         tools,
         "_openai_generate_image",
-        lambda prompt, size, transparent_background=False: (FAKE_PNG, "image/png"),
+        lambda prompt, size, transparent_background=False, model="": (FAKE_PNG, "image/png"),
     )
     monkeypatch.setattr(
         tools,
@@ -942,7 +942,7 @@ def test_image_edit_appends_character_reference(isolated_db, monkeypatch, tmp_pa
     monkeypatch.setattr(
         tools,
         "_openai_edit_image",
-        lambda prompt, images, size, transparent_background=False: (
+        lambda prompt, images, size, transparent_background=False, model="": (
             calls.append((prompt, images)) or (b"edited", "image/png")
         ),
     )
@@ -1038,7 +1038,7 @@ def test_generate_image_attaches_assistant_reference(
     monkeypatch.setattr(
         tools,
         "_openai_edit_image",
-        lambda prompt, images, size, transparent_background=False: (
+        lambda prompt, images, size, transparent_background=False, model="": (
             calls.append(images) or (b"drawn", "image/png")
         ),
     )
@@ -1078,7 +1078,7 @@ def _capture_edit_size(monkeypatch):
     monkeypatch.setattr(
         tools,
         "_openai_edit_image",
-        lambda prompt, images, size, transparent_background=False: (
+        lambda prompt, images, size, transparent_background=False, model="": (
             seen.append(size) or (b"edited", "image/png")
         ),
     )
@@ -1328,3 +1328,131 @@ def test_state_skips_failed_or_foreign_viewed_images(isolated_db):
     )
     state = main._state(req, user)
     assert [m.content for m in state["messages"]] == ["look", "Hmm.", "again"]
+
+
+# ---------- image model preference (Flare vs Sunburst) ----------
+
+
+def test_openai_image_calls_send_selected_model(monkeypatch):
+    from agent import tools
+    from app.config import IMAGE_MODEL_ID, IMAGE_MODEL_SUNBURST
+
+    calls = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": [{"b64_json": base64.b64encode(FAKE_PNG).decode()}]}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def post(self, url, headers=None, json=None, data=None, files=None):
+            calls.append({"url": url, "json": json, "data": data})
+            return FakeResponse()
+
+    monkeypatch.setattr("httpx.Client", FakeClient)
+
+    tools._openai_generate_image("a cat", "auto")
+    tools._openai_generate_image("a cat", "auto", False, IMAGE_MODEL_SUNBURST)
+    tools._openai_edit_image(
+        "add a hat", [("in.png", FAKE_PNG, "image/png")], "auto", False, IMAGE_MODEL_SUNBURST
+    )
+
+    assert calls[0]["json"]["model"] == IMAGE_MODEL_ID
+    assert calls[1]["json"]["model"] == IMAGE_MODEL_SUNBURST
+    assert calls[2]["data"]["model"] == IMAGE_MODEL_SUNBURST
+
+
+def test_generate_and_edit_respect_configured_image_model(isolated_db, monkeypatch):
+    from agent import tools
+    from app.config import IMAGE_MODEL_ID, IMAGE_MODEL_SUNBURST
+
+    user, chat = _user_and_chat()
+    source = db.create_image(user["id"], chat["id"], FAKE_PNG, prompt="a cat")
+    seen_generate = []
+    seen_edit = []
+
+    monkeypatch.setattr(
+        tools,
+        "_openai_generate_image",
+        lambda prompt, size, transparent_background=False, model="": (
+            seen_generate.append(model) or (FAKE_PNG, "image/png")
+        ),
+    )
+    monkeypatch.setattr(
+        tools,
+        "_openai_edit_image",
+        lambda prompt, images, size, transparent_background=False, model="": (
+            seen_edit.append(model) or (FAKE_PNG, "image/png")
+        ),
+    )
+
+    # Default (omitted) and explicit flare use Flare; sunburst uses Sunburst.
+    tools.generate_image.invoke(
+        {"prompt": "a cat"},
+        config={"configurable": {"user_id": user["id"], "chat_id": chat["id"]}},
+    )
+    tools.generate_image.invoke(
+        {"prompt": "a cat"},
+        config={
+            "configurable": {
+                "user_id": user["id"],
+                "chat_id": chat["id"],
+                "image_model": "sunburst",
+            }
+        },
+    )
+    tools.image_edit.invoke(
+        {"prompt": "add a hat", "image_id": source["id"]},
+        config={
+            "configurable": {
+                "user_id": user["id"],
+                "chat_id": chat["id"],
+                "image_model": "sunburst",
+            }
+        },
+    )
+
+    assert seen_generate == [IMAGE_MODEL_ID, IMAGE_MODEL_SUNBURST]
+    assert seen_edit == [IMAGE_MODEL_SUNBURST]
+
+
+def test_user_image_model_setting_defaults_to_flare_and_updates(isolated_db):
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+    from app.auth import SESSION_COOKIE
+
+    user, chat = _user_and_chat()
+    token = db.create_session(user["id"])
+    client = TestClient(main.app)
+    client.cookies.set(SESSION_COOKIE, token)
+
+    res = client.get("/api/v1/auth/me")
+    assert res.status_code == 200
+    assert res.json()["imageModel"] == "flare"
+
+    res = client.patch("/api/v1/auth/me", json={"imageModel": "sunburst"})
+    assert res.status_code == 200
+    assert res.json()["imageModel"] == "sunburst"
+
+    updated_user = db.get_user_by_id(user["id"])
+    req = main.ChatRequest(chatId=chat["id"], messages=[{"role": "user", "content": "hi"}])
+    assert main._graph_config(updated_user, req)["configurable"]["image_model"] == "sunburst"
+
+    res = client.patch("/api/v1/auth/me", json={"imageModel": "flare"})
+    assert res.status_code == 200
+    assert res.json()["imageModel"] == "flare"
+
+    bad = client.patch("/api/v1/auth/me", json={"imageModel": "invalid-model"})
+    assert bad.status_code == 422

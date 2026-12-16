@@ -605,4 +605,13 @@ export default {
   'share.page.notFoundBody': 'Chi ha condiviso questa chat potrebbe aver disattivato il link oppure eliminato la conversazione.',
   'share.page.notFoundCta': 'Chatta con Ballerina Cappuccina',
   'share.page.continueAdultBlocked': 'Attiva la modalità adulti nelle Impostazioni per continuare questa chat condivisa.',
+
+  'settings.nav.images': 'Immagini',
+  'settings.images.model': 'Modello di immagini',
+  'settings.images.hint': 'Scegli quale modello usa Cappuccina quando genera o modifica immagini.',
+  'settings.images.defaultBadge': 'Predefinito',
+  'settings.images.flareName': 'GPT Image Flare',
+  'settings.images.flareDesc': 'Generazione e modifica più rapide. Ideale per idee veloci, disegni informali e richieste di tutti i giorni.',
+  'settings.images.sunburstName': 'GPT Image Sunburst',
+  'settings.images.sunburstDesc': 'Richiede un po’ più di tempo, ma offre dettagli più ricchi e risultati di qualità superiore. Ideale quando vuoi la massima cura.',
 }

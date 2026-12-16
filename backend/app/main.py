@@ -71,7 +71,9 @@ from app.config import (
     ADULT_MODE_ENABLED,
     APP_ORIGIN,
     AUTH_RATE_LIMIT_PER_MINUTE,
+    DEFAULT_IMAGE_MODEL,
     GOOGLE_AUTH_ENABLED,
+    IMAGE_MODEL_CHOICES,
     PASSWORD_AUTH_ENABLED,
     CALENDAR_ENABLED,
     FISH_API_KEY,
@@ -788,6 +790,11 @@ def _state(req: ChatRequest, user) -> dict:
 
 # ---------- auth ----------
 
+def _user_image_model(user) -> str:
+    choice = (user.get("image_model") or "").strip().lower()
+    return choice if choice in IMAGE_MODEL_CHOICES else DEFAULT_IMAGE_MODEL
+
+
 def _user_response(user) -> UserResponse:
     return UserResponse(
         id=user["id"],
@@ -806,6 +813,7 @@ def _user_response(user) -> UserResponse:
         memoryEnabled=bool(user["memory_enabled"]),
         storyChoices=bool(user["story_choices"]),
         storyModeEnabled=STORY_MODE_ENABLED,
+        imageModel=_user_image_model(user),
     )
 
 
@@ -1099,6 +1107,8 @@ async def update_me(
         db.set_memory_enabled(user["id"], req.memory_enabled)
     if req.story_choices is not None:
         db.set_story_choices(user["id"], req.story_choices)
+    if req.image_model is not None:
+        db.set_image_model(user["id"], req.image_model)
     return _user_response(db.get_user_by_id(user["id"]))
 
 
@@ -2137,6 +2147,7 @@ def _graph_config(user, req: ChatRequest) -> RunnableConfig:
             "user_id": user["id"],
             "chat_id": req.chat_id,
             "reply_id": req.reply_id,
+            "image_model": _user_image_model(user),
         }
     }
 

@@ -605,4 +605,13 @@ export default {
   'share.page.notFoundBody': "The person who shared this chat may have turned off the link or deleted the conversation.",
   'share.page.notFoundCta': "Chat with Ballerina Cappuccina",
   'share.page.continueAdultBlocked': "Turn on Adult mode in Settings to continue this shared chat.",
+
+  'settings.nav.images': "Images",
+  'settings.images.model': "Image model",
+  'settings.images.hint': "Choose which model Cappuccina uses when generating or editing images.",
+  'settings.images.defaultBadge': "Default",
+  'settings.images.flareName': "GPT Image Flare",
+  'settings.images.flareDesc': "Faster generation and editing. Great for quick ideas, casual drawings, and everyday requests.",
+  'settings.images.sunburstName': "GPT Image Sunburst",
+  'settings.images.sunburstDesc': "Takes a little longer, but produces richer detail and higher-quality results. Best when you want the sharpest finish.",
 }

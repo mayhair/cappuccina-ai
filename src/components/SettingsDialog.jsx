@@ -16,12 +16,14 @@ import {
   TrashIcon,
   DocumentIcon,
   ShareIcon,
+  ImageIcon,
 } from './Icons'
 import { SharedLinksManager } from './SharedLinksManager'
 import { EmojiText } from '../lib/emoji'
 import { LanguagePicker } from './LanguagePicker'
 import { ThemeChoice, VoiceSwitch } from './AppearanceControls'
 import { MemoryManager } from './MemoryManager'
+import { ImageModelSettings } from './ImageModelSettings'
 import { StorySettings } from './StorySettings'
 import { CharacterManager } from './CharacterManager'
 import { useLanguage } from '../i18n/LanguageProvider'
@@ -799,6 +801,17 @@ export function SettingsDialog({
         <>
           <h3 className="settings-heading">{t('settings.nav.memory')}</h3>
           <MemoryManager user={user} onUserUpdated={onUserUpdated} />
+        </>
+      ),
+    },
+    {
+      key: 'images',
+      icon: <ImageIcon />,
+      label: t('settings.nav.images'),
+      content: (
+        <>
+          <h3 className="settings-heading">{t('settings.nav.images')}</h3>
+          <ImageModelSettings user={user} onUserUpdated={onUserUpdated} />
         </>
       ),
     },

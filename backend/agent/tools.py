@@ -28,6 +28,7 @@ from app.config import (
     OPENAI_API_KEY,
     PARALLEL_API_KEY,
     SITE_EXEC_TIMEOUT,
+    resolve_image_model,
 )
 from app.google_oauth import ServiceNotConnected
 from app.timezones import zone
@@ -157,6 +158,11 @@ def _chat_id(config: RunnableConfig | None) -> str:
     return ((config or {}).get("configurable", {}) or {}).get("chat_id", "")
 
 
+def _image_model(config: RunnableConfig | None) -> str:
+    choice = ((config or {}).get("configurable", {}) or {}).get("image_model")
+    return resolve_image_model(choice)
+
+
 # ---------- image generation ----------
 
 # Resolutions the image tools may explicitly request. When the agent doesn't
@@ -229,13 +235,16 @@ def _image_bytes_from_response(data: dict) -> tuple[bytes, str]:
 
 
 def _openai_generate_image(
-    prompt: str, size: str, transparent_background: bool = False
+    prompt: str,
+    size: str,
+    transparent_background: bool = False,
+    model: str = "",
 ) -> tuple[bytes, str]:
     """Call the OpenAI image API. Returns (raw image bytes, mime type)."""
-    body = {"model": IMAGE_MODEL_ID, "prompt": prompt, "size": size}
+    body = {"model": model or IMAGE_MODEL_ID, "prompt": prompt, "size": size}
     if transparent_background:
         body["background"] = "transparent"
-    with httpx.Client(timeout=120) as client:
+    with httpx.Client(timeout=180) as client:
         resp = client.post(
             "https://api.openai.com/v1/images/generations",
             headers={
@@ -254,6 +263,7 @@ def _openai_edit_image(
     images: list[tuple[str, bytes, str]],
     size: str,
     transparent_background: bool = False,
+    model: str = "",
 ) -> tuple[bytes, str]:
     """Edit or redraw from reference images through the OpenAI image API.
 
@@ -262,7 +272,7 @@ def _openai_edit_image(
     is sent as the plain ``image`` field; several as the ``image[]`` array.
     httpx sets the multipart boundary itself, so Content-Type is left unset.
     """
-    body = {"model": IMAGE_MODEL_ID, "prompt": prompt, "size": size}
+    body = {"model": model or IMAGE_MODEL_ID, "prompt": prompt, "size": size}
     if transparent_background:
         body["background"] = "transparent"
     if len(images) == 1:
@@ -415,6 +425,7 @@ def generate_image(
     if not OPENAI_API_KEY:
         return "Drawing isn't set up yet."
     chosen_size = _image_size(size)
+    model = _image_model(config)
     refs = _character_refs(characters)
     try:
         if refs:
@@ -423,10 +434,11 @@ def generate_image(
                 [image for _, image in refs],
                 chosen_size,
                 transparent_background,
+                model,
             )
         else:
             raw, mime = _openai_generate_image(
-                prompt, chosen_size, transparent_background
+                prompt, chosen_size, transparent_background, model
             )
     except (httpx.HTTPError, ValueError) as exc:
         return f"Couldn't draw that right now ({exc})."
@@ -468,6 +480,7 @@ def image_edit(
         return "I couldn't find that picture to edit."
     raw_source, mime, filename = source
     chosen_size = _image_size(size)
+    model = _image_model(config)
     refs = _character_refs(characters)
     call_prompt = prompt
     if refs:
@@ -477,7 +490,7 @@ def image_edit(
     images = [(filename, raw_source, mime), *(image for _, image in refs)]
     try:
         raw, edited_mime = _openai_edit_image(
-            call_prompt, images, chosen_size, transparent_background
+            call_prompt, images, chosen_size, transparent_background, model
         )
     except (httpx.HTTPError, ValueError) as exc:
         return f"Couldn't edit that picture right now ({exc})."

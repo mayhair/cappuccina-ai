@@ -605,4 +605,13 @@ export default {
   'share.page.notFoundBody': "Ho sakta hai jis ne yeh chat share ki thi us ne link band kar diya ho ya guftagu hazf kar di ho.",
   'share.page.notFoundCta': "Ballerina Cappuccina se baat karein",
   'share.page.continueAdultBlocked': "Is share ki gayi chat ko jari rakhne ke liye Tarteebaat mein Baligh mode on karein.",
+
+  'settings.nav.images': "Tasveerein",
+  'settings.images.model': "Tasveer ka model",
+  'settings.images.hint': "Chunein ke tasveerein banate ya edit karte waqt Cappuccina kaunsa model istemal kare.",
+  'settings.images.defaultBadge': "Default",
+  'settings.images.flareName': "GPT Image Flare",
+  'settings.images.flareDesc': "Tezi se tasveerein banata aur edit karta hai. Fori khayalat, aam drawings aur rozmarra ki darkhwaston ke liye behtareen.",
+  'settings.images.sunburstName': "GPT Image Sunburst",
+  'settings.images.sunburstDesc': "Thora zyada waqt leta hai, lekin zyada bareek tafseel aur behtar quality ke nataij deta hai. Jab aap ko sab se umda nateeja chahiye ho to behtareen.",
 }

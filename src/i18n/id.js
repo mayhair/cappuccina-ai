@@ -604,4 +604,13 @@ export default {
   'share.page.notFoundBody': "Orang yang membagikan obrolan ini mungkin sudah menonaktifkan tautannya atau menghapus percakapannya.",
   'share.page.notFoundCta': "Mengobrol dengan Ballerina Cappuccina",
   'share.page.continueAdultBlocked': "Aktifkan Mode dewasa di Pengaturan untuk melanjutkan obrolan yang dibagikan ini.",
+
+  'settings.nav.images': "Gambar",
+  'settings.images.model': "Model gambar",
+  'settings.images.hint': "Pilih model yang digunakan Cappuccina saat membuat atau mengedit gambar.",
+  'settings.images.defaultBadge': "Bawaan",
+  'settings.images.flareName': "GPT Image Flare",
+  'settings.images.flareDesc': "Pembuatan dan pengeditan lebih cepat. Cocok untuk ide cepat, gambar santai, dan kebutuhan sehari-hari.",
+  'settings.images.sunburstName': "GPT Image Sunburst",
+  'settings.images.sunburstDesc': "Membutuhkan waktu sedikit lebih lama, tetapi menghasilkan detail lebih kaya dan kualitas lebih tinggi. Terbaik saat kamu menginginkan hasil paling tajam.",
 }

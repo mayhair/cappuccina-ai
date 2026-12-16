@@ -29,7 +29,19 @@ FMHY_MCP_URL = os.getenv("FMHY_MCP_URL", "https://fmhy-mcp.ken.tools/mcp")
 # model must return images as base64; both the returned bytes and their
 # dimensions are persisted. Resolutions are chosen per call (1024x1024,
 # 1536x1024, 1024x1536); there is no env-configured size.
+# Users can switch between Flare (faster, default) and Sunburst (higher quality)
+# in Settings.
 IMAGE_MODEL_ID = os.getenv("IMAGE_MODEL_ID", "gpt-image-2.6-flare")
+IMAGE_MODEL_SUNBURST = os.getenv("IMAGE_MODEL_SUNBURST", "gpt-image-2.6-sunburst")
+DEFAULT_IMAGE_MODEL = "flare"
+IMAGE_MODEL_CHOICES = ("flare", "sunburst")
+
+
+def resolve_image_model(choice: str | None) -> str:
+    """Map a user's image model setting ('flare' | 'sunburst') to its API model ID."""
+    if (choice or "").strip().lower() == "sunburst":
+        return IMAGE_MODEL_SUNBURST
+    return IMAGE_MODEL_ID
 
 # Adult mode. When on, eligible users can opt into 18+ handling from Settings
 # (their birthday is checked in the browser and only a boolean is stored). Set
