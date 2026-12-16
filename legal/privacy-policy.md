@@ -1,7 +1,7 @@
 # Cappuccina Privacy Policy
 
 Effective date: 20 October 2026  
-Last updated: 1 November 2026
+Last updated: 16 December 2026
 
 This Privacy Policy explains what information Cappuccina collects, why we collect it, who we share it with, and the choices you have. Cappuccina is the AI chatbot at [cappuccina.app](https://cappuccina.app). It is run by Mahaer Mahmud, an individual based in Pakistan ("we", "us" or "our"). We are responsible for your information.
 
@@ -86,7 +86,7 @@ We share information only with the service providers below, and only what they n
 | Provider | What it does | What it receives |
 |---|---|---|
 | **OpenRouter** | Sends your chat to an AI model and returns the reply. We've set it to only use providers with [zero data retention](https://openrouter.ai/docs/guides/features/zdr), which means they don't store your data or train on it. | Your chat messages, attached files, memories and webpage files that are part of the conversation, including any email or calendar details Cappuccina read in that chat before Gmail and Calendar were turned off |
-| **AI model providers** chosen by OpenRouter | Run the AI model (currently DeepSeek V4.1 Flash) that writes Cappuccina's replies and chat titles. OpenRouter picks one of the [providers for this model](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017/providers) that offer zero data retention, mostly in the United States. | The same as OpenRouter |
+| **AI model providers** chosen by OpenRouter | Run the AI models (currently DeepSeek V4.1 Flash 1214 for replies, and Nemotron 3.5 Lightning for chat titles) that power Cappuccina. OpenRouter picks from the [providers for DeepSeek V4.1 Flash 1214](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214/providers) and [providers for Nemotron 3.5 Lightning](https://openrouter.ai/nvidia/nemotron-3.5-lightning/providers) that offer zero data retention, mostly in the United States. | The same as OpenRouter |
 | **OpenAI** | Creates and edits images. OpenAI doesn't train on this data. It [keeps it for up to 30 days](https://developers.openai.com/api/docs/guides/your-data) to check for misuse, unless the law or safety needs require keeping it longer. | Your image request, and any image you ask her to edit |
 | **Parallel Web Systems** | Web search and reading webpages | The search words Cappuccina uses for your question, the addresses (URLs) of webpages she reads, and what she is looking for on those pages |
 | **Google** | Sign-in | What's needed to sign you in, if you sign in with Google |

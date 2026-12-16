@@ -10,7 +10,7 @@ web (installable progressive web app)
 
 React 19 and Vite for the frontend (`src/`). FastAPI, LangGraph and Python for the backend (`backend/`). PostgreSQL 18 for accounts, chats, memories and webpage records. Rootless Podman or Docker for the webpage sandboxes. Cloudflare Worker and Cloudflare Tunnel for the hosted deployment.
 
-The chat model, image model and voice provider are set through environment variables. The hosted deployment uses DeepSeek V4.1 Flash through OpenRouter for chat and OpenAI for images.
+The chat model, image model and voice provider are set through environment variables. The hosted deployment uses DeepSeek V4.1 Flash 1214 through OpenRouter for chat and OpenAI for images.
 
 ## Users
 

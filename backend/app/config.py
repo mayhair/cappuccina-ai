@@ -29,7 +29,7 @@ FMHY_MCP_URL = os.getenv("FMHY_MCP_URL", "https://fmhy-mcp.ken.tools/mcp")
 # model must return images as base64; both the returned bytes and their
 # dimensions are persisted. Resolutions are chosen per call (1024x1024,
 # 1536x1024, 1024x1536); there is no env-configured size.
-IMAGE_MODEL_ID = os.getenv("IMAGE_MODEL_ID", "gpt-image-2.5-flare")
+IMAGE_MODEL_ID = os.getenv("IMAGE_MODEL_ID", "gpt-image-2.6-flare")
 
 # Adult mode. When on, eligible users can opt into 18+ handling from Settings
 # (their birthday is checked in the browser and only a boolean is stored). Set
