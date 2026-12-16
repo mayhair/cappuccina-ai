@@ -34,8 +34,11 @@ function run(cli, args, opts = {}) {
   return spawnSync(cli, args, { cwd: root, encoding: "utf8", ...opts });
 }
 
-// Starts the compose.yaml postgres container when DATABASE_URL points at it and
+// Starts a local postgres container when DATABASE_URL points at localhost and
 // nothing is listening yet. A remote or socket DATABASE_URL is left alone.
+// On Linux, runs the container directly with podman/docker (no podman machine
+// or compose provider needed). On Windows/macOS, starts the Podman machine and
+// uses compose.yaml.
 async function ensurePostgres() {
   let url;
   try { url = new URL(databaseUrl()); } catch { return; }
@@ -43,6 +46,11 @@ async function ensurePostgres() {
   if (!["127.0.0.1", "localhost", "::1"].includes(host)) return;
   const port = Number(url.port || 5432);
   if (await portOpen("127.0.0.1", port)) return;
+
+  const pgUser = decodeURIComponent(url.username || "cappuccina");
+  const pgPassword = decodeURIComponent(url.password || "cappuccina");
+  const pgDb = decodeURIComponent(url.pathname.replace(/^\//, "") || "cappuccina");
+  const isLinux = process.platform === "linux";
 
   const cli = process.env.SITE_CONTAINER_CLI || "podman";
   const isPodman = path.basename(cli).toLowerCase().startsWith("podman");
@@ -52,7 +60,8 @@ async function ensurePostgres() {
   }
 
   // On Windows/macOS Podman runs containers inside a VM that must be up first.
-  if (isPodman && process.platform !== "linux") {
+  // On Linux, Podman runs natively without a VM.
+  if (isPodman && !isLinux) {
     const state = run(cli, ["machine", "inspect", "--format", "{{.State}}"]).stdout?.trim();
     if (state !== "running") {
       console.log("Starting Podman machine...");
@@ -60,31 +69,71 @@ async function ensurePostgres() {
     }
   }
 
-  // Restart the existing compose container directly: plain `podman start` works
-  // even when the external compose provider can't reach the machine's API pipe.
-  const findContainer = () => run(cli, [
+  const project = path.basename(root).toLowerCase();
+  const findComposeContainer = () => run(cli, [
     "ps", "-a", "--format", "{{.Names}}",
-    "--filter", `label=com.docker.compose.project=${path.basename(root).toLowerCase()}`,
+    "--filter", `label=com.docker.compose.project=${project}`,
     "--filter", "label=com.docker.compose.service=postgres",
   ]).stdout?.trim().split(/\r?\n/)[0];
-  let container = findContainer();
-  console.log("Starting PostgreSQL container...");
-  if (container) {
-    if (run(cli, ["start", container], { stdio: "inherit" }).status !== 0) container = undefined;
-  }
-  if (!container) {
-    const up = run(cli, ["compose", "up", "-d", "postgres"], { stdio: "inherit" });
-    container = up.status === 0 && findContainer();
+
+  let container;
+  if (isLinux) {
+    // On Linux, run the postgres container directly without podman machine or compose.
+    // Reuse an existing compose container on the default port if one was already created.
+    const directName = port === 5432 ? `${project}-postgres` : `${project}-postgres-${port}`;
+    const volumeName = port === 5432 ? `${project}_cappuccina-pg` : `${project}_cappuccina-pg-${port}`;
+    const findDirectContainer = () => run(cli, [
+      "ps", "-a", "--format", "{{.Names}}",
+      "--filter", `name=${directName}`,
+    ]).stdout?.trim().split(/\r?\n/).find((name) => name === directName);
+
+    container = (port === 5432 && findComposeContainer()) || findDirectContainer();
+    console.log(`Starting PostgreSQL container directly on :${port}...`);
+    if (container) {
+      if (run(cli, ["start", container], { stdio: "inherit" }).status !== 0) {
+        console.warn(`'${cli} start ${container}' failed; the backend may not reach the database.`);
+        return;
+      }
+    } else {
+      const created = run(cli, [
+        "run", "-d",
+        "--name", directName,
+        "--restart", "unless-stopped",
+        "-e", `POSTGRES_USER=${pgUser}`,
+        "-e", `POSTGRES_PASSWORD=${pgPassword}`,
+        "-e", `POSTGRES_DB=${pgDb}`,
+        "-p", `127.0.0.1:${port}:5432`,
+        "-v", `${volumeName}:/var/lib/postgresql`,
+        "docker.io/library/postgres:18",
+      ], { stdio: "inherit" });
+      if (created.status !== 0) {
+        console.warn(`'${cli} run' for PostgreSQL failed; the backend may not reach the database.`);
+        return;
+      }
+      container = directName;
+    }
+  } else {
+    // Restart the existing compose container directly: plain `podman start` works
+    // even when the external compose provider can't reach the machine's API pipe.
+    container = findComposeContainer();
+    console.log("Starting PostgreSQL container...");
+    if (container) {
+      if (run(cli, ["start", container], { stdio: "inherit" }).status !== 0) container = undefined;
+    }
     if (!container) {
-      console.warn(`'${cli} compose up -d postgres' failed; the backend may not reach the database.`);
-      return;
+      const up = run(cli, ["compose", "up", "-d", "postgres"], { stdio: "inherit" });
+      container = up.status === 0 && findComposeContainer();
+      if (!container) {
+        console.warn(`'${cli} compose up -d postgres' failed; the backend may not reach the database.`);
+        return;
+      }
     }
   }
 
   // Same check as the compose healthcheck, so the backend's startup migrations don't race it.
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
-    const ready = run(cli, ["exec", container, "pg_isready", "-U", "cappuccina", "-d", "cappuccina"]);
+    const ready = run(cli, ["exec", container, "pg_isready", "-U", pgUser, "-d", pgDb]);
     if (ready.status === 0 && await portOpen("127.0.0.1", port)) {
       console.log(`PostgreSQL ready on :${port}`);
       return;
